@@ -292,21 +292,20 @@ namespace RainMeadow
             }
         }
 
-        public enum PrecisionLevel
-        {
-            SingleByte,
-            DoubleByte,
-            Full
-        }
         /// <summary>
         /// Optimizes sending bounded <see cref="float"/> data by cutting it evenly, with configurable precision.
         /// </summary>
         public class OnlineFieldBoundedFloat : OnlineFieldAttribute
         {
+            public enum PrecisionLevel
+            {
+                Byte,
+                Short
+            }
             public PrecisionLevel precisionLevel;
             public float min;
             public float max;
-            public OnlineFieldBoundedFloat(float min, float max, PrecisionLevel precision = PrecisionLevel.SingleByte, string group = "default", bool nullable = false, bool polymorphic = false, bool always = false)
+            public OnlineFieldBoundedFloat(float min, float max, PrecisionLevel precision = PrecisionLevel.Byte, string group = "default", bool nullable = false, bool polymorphic = false, bool always = false)
                  : base(group, nullable, polymorphic, always)
             {
                 this.min = min;
@@ -319,9 +318,9 @@ namespace RainMeadow
                 Type numType = f.FieldType;
                 
                 // Compare field when it's cut instead of the full one
-                if (precisionLevel == PrecisionLevel.Full)
+                if (precisionLevel == PrecisionLevel.Short)
                 {
-                    if (typeof(Utils).GetMethod(nameof(Utils.EqualEvenlyCut32Bits), [numType, numType, numType, numType]) is MethodInfo cutComparisonMethod)
+                    if (typeof(Utils).GetMethod(nameof(Utils.EqualEvenlyCut16Bits), [numType, numType, typeof(float), typeof(float)]) is MethodInfo cutComparisonMethod)
                     {
                         evenCutComparisonExpression = Expression.Call(
                             cutComparisonMethod,
@@ -332,22 +331,9 @@ namespace RainMeadow
                         );
                     }
                 }
-                else if (precisionLevel == PrecisionLevel.DoubleByte)
+                else if (precisionLevel == PrecisionLevel.Byte)
                 {
-                    if (typeof(Utils).GetMethod(nameof(Utils.EqualEvenlyCut16Bits), [numType, numType, numType, numType]) is MethodInfo cutComparisonMethod)
-                    {
-                        evenCutComparisonExpression = Expression.Call(
-                            cutComparisonMethod,
-                            Expression.Convert(currentField, numType),
-                            Expression.Convert(baselineField, numType),
-                            Expression.Constant(min),
-                            Expression.Constant(max)
-                        );
-                    }
-                }
-                else if (precisionLevel == PrecisionLevel.SingleByte)
-                {
-                    if (typeof(Utils).GetMethod(nameof(Utils.EqualEventlyCut8Bits), [numType, numType, numType, numType]) is MethodInfo cutComparisonMethod)
+                    if (typeof(Utils).GetMethod(nameof(Utils.EqualEventlyCut8Bits), [numType, numType, typeof(float), typeof(float)]) is MethodInfo cutComparisonMethod)
                     {
                         evenCutComparisonExpression = Expression.Call(
                             cutComparisonMethod,
@@ -375,21 +361,14 @@ namespace RainMeadow
             }
             public override Expression SerializerCallMethod(FieldInfo f, Expression serializerRef, Expression fieldRef)
             {
-                if (precisionLevel == PrecisionLevel.Full)
-                    return Expression.Call(serializerRef, typeof(Serializer).GetMethods().First(m =>
-                        (nullable 
-                            ? m.Name == nameof(Serializer.SerializeEvenlyCut32BitsNullable)
-                            : m.Name == nameof(Serializer.SerializeEvenlyCut32Bits)) 
-                        && m.GetParameters()[0].ParameterType == f.FieldType.MakeByRefType() && m.GetParameters().Length == 3),
-                        fieldRef, Expression.Constant(min), Expression.Constant(max));
-                else if (precisionLevel == PrecisionLevel.DoubleByte)
+                if (precisionLevel == PrecisionLevel.Short)
                     return Expression.Call(serializerRef, typeof(Serializer).GetMethods().First(m =>
                         (nullable 
                             ? m.Name == nameof(Serializer.SerializeEvenlyCut16BitsNullable)
                             : m.Name == nameof(Serializer.SerializeEvenlyCut16Bits)) 
                         && m.GetParameters()[0].ParameterType == f.FieldType.MakeByRefType() && m.GetParameters().Length == 3),
                         fieldRef, Expression.Constant(min), Expression.Constant(max));
-                else if (precisionLevel == PrecisionLevel.SingleByte)
+                else if (precisionLevel == PrecisionLevel.Byte)
                     return Expression.Call(serializerRef, typeof(Serializer).GetMethods().First(m =>
                         (nullable 
                             ? m.Name == nameof(Serializer.SerializeEvenlyCut8BitsNullable)
@@ -407,8 +386,14 @@ namespace RainMeadow
         /// </summary>
         public class OnlineFieldUnitVector : OnlineFieldAttribute
         {
+            public enum PrecisionLevel
+            {
+                Byte,
+                Short,
+                Int,
+            }
             public PrecisionLevel precisionLevel;
-            public OnlineFieldUnitVector(PrecisionLevel precision = PrecisionLevel.DoubleByte, string group = "default", bool nullable = false, bool polymorphic = false, bool always = false)
+            public OnlineFieldUnitVector(PrecisionLevel precision = PrecisionLevel.Short, string group = "default", bool nullable = false, bool polymorphic = false, bool always = false)
                  : base(group, nullable, polymorphic, always)
             {
                 this.precisionLevel = precision;
@@ -419,7 +404,7 @@ namespace RainMeadow
                 Type vectorType = f.FieldType;
                 
                 // Compare field when it's cut instead of the full one
-                if (precisionLevel == PrecisionLevel.Full)
+                if (precisionLevel == PrecisionLevel.Int)
                 {
                     if (typeof(Utils).GetMethod(nameof(Utils.EqualEvenlyCut32Bits), [vectorType, vectorType]) is MethodInfo cutComparisonMethod)
                     {
@@ -430,7 +415,7 @@ namespace RainMeadow
                         );
                     }
                 }
-                else if (precisionLevel == PrecisionLevel.DoubleByte)
+                else if (precisionLevel == PrecisionLevel.Short)
                 {
                     if (typeof(Utils).GetMethod(nameof(Utils.EqualEvenlyCut16Bits), [vectorType, vectorType]) is MethodInfo cutComparisonMethod)
                     {
@@ -441,7 +426,7 @@ namespace RainMeadow
                         );
                     }
                 }
-                else if (precisionLevel == PrecisionLevel.SingleByte)
+                else if (precisionLevel == PrecisionLevel.Byte)
                 {
                     if (typeof(Utils).GetMethod(nameof(Utils.EqualEventlyCut8Bits), [vectorType, vectorType]) is MethodInfo cutComparisonMethod)
                     {
@@ -469,21 +454,21 @@ namespace RainMeadow
             }
             public override Expression SerializerCallMethod(FieldInfo f, Expression serializerRef, Expression fieldRef)
             {
-                if (precisionLevel == PrecisionLevel.Full)
+                if (precisionLevel == PrecisionLevel.Int)
                     return Expression.Call(serializerRef, typeof(Serializer).GetMethods().First(m =>
                         (nullable 
                             ? m.Name == nameof(Serializer.SerializeEvenlyCut32BitsNullable)
                             : m.Name == nameof(Serializer.SerializeEvenlyCut32Bits)) 
                         && m.GetParameters()[0].ParameterType == f.FieldType.MakeByRefType() && m.GetParameters().Length == 1),
                         fieldRef);
-                else if (precisionLevel == PrecisionLevel.DoubleByte)
+                else if (precisionLevel == PrecisionLevel.Short)
                     return Expression.Call(serializerRef, typeof(Serializer).GetMethods().First(m =>
                         (nullable 
                             ? m.Name == nameof(Serializer.SerializeEvenlyCut16BitsNullable)
                             : m.Name == nameof(Serializer.SerializeEvenlyCut16Bits)) 
                         && m.GetParameters()[0].ParameterType == f.FieldType.MakeByRefType() && m.GetParameters().Length == 1),
                         fieldRef);
-                else if (precisionLevel == PrecisionLevel.SingleByte)
+                else if (precisionLevel == PrecisionLevel.Byte)
                     return Expression.Call(serializerRef, typeof(Serializer).GetMethods().First(m =>
                         (nullable 
                             ? m.Name == nameof(Serializer.SerializeEvenlyCut8BitsNullable)

@@ -8,7 +8,7 @@ namespace RainMeadow
     {
         [OnlineField]
         protected Weapon.Mode mode;
-        [OnlineFieldUnitVector(group = "rotation", precisionLevel = PrecisionLevel.SingleByte)]
+        [OnlineFieldUnitVector(group = "rotation", precisionLevel = OnlineFieldUnitVector.PrecisionLevel.Byte)]
         private Vector2 rotation;
         [OnlineFieldHalf(group = "rotation")]
         private float rotationSpeed;  // is this really necessary?
@@ -23,11 +23,14 @@ namespace RainMeadow
             var weapon = (Weapon)onlineEntity.apo.realizedObject;
             mode = weapon.mode;
             thrownBy = weapon.thrownBy?.abstractCreature?.GetOnlineCreature();
-            throwDir = (byte)((weapon.throwDir.x < 0 ? 0b10 : 0b00) | (weapon.throwDir.y < 0 ? 0b01 : 0b00));
-            if (mode == Weapon.Mode.Thrown)
+            if (!onlineEntity.lenientPos)
             {
-                rotation = weapon.rotation;
-                rotationSpeed = weapon.rotationSpeed;
+                throwDir = (byte)((weapon.throwDir.x < 0 ? 0b10 : 0b00) | (weapon.throwDir.y < 0 ? 0b01 : 0b00));
+                if (mode == Weapon.Mode.Thrown)
+                {
+                    rotation = weapon.rotation;
+                    rotationSpeed = weapon.rotationSpeed;
+                }
             }
         }
 
