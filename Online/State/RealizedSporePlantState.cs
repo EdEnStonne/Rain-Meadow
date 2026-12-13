@@ -22,7 +22,7 @@ namespace RainMeadow
         Vector2 baseDirVec;
         [OnlineField]
         Vector2 stalkStuckPos;
-        [OnlineFieldBoundedFloat(0, 1)]
+        [OnlineFieldBoundedFloat(0, 1, group = "coil")]
         float coil;
         //[OnlineField]
         //bool deployOnCollision;

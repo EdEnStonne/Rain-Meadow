@@ -9,9 +9,9 @@ namespace RainMeadow
         [OnlineField]
         protected Weapon.Mode mode;
         [OnlineFieldVector(normPrecision: NormPrecision.UnitVector, group = "rotation")]
-        private Vector2 rotation;
+        private Vector2 rotation = Vector2.zero;
         [OnlineFieldHalf(group = "rotation")]
-        private float rotationSpeed;  // is this really necessary?
+        private float rotationSpeed = 0;  // is this really necessary?
         [OnlineField(nullable = true)]
         private OnlineCreature? thrownBy;
         [OnlineField]
@@ -22,8 +22,6 @@ namespace RainMeadow
         {
             var weapon = (Weapon)onlineEntity.apo.realizedObject;
             mode = weapon.mode;
-            rotation = weapon.rotation;
-            rotationSpeed = weapon.rotationSpeed;
             thrownBy = weapon.thrownBy?.abstractCreature?.GetOnlineCreature();
             if (!onlineEntity.lenientPos)
             {
