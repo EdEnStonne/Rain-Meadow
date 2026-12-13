@@ -335,40 +335,89 @@ namespace RainMeadow
                 this.max = max;
                 this.precisionLevel = precision;
             }
-            public override Expression ComparisonMethod(FieldInfo f, MemberExpression currentField, MemberExpression baselineField)
+            
+            private Expression? GetNumComparisonMethod(FieldInfo f, MemberExpression currentField, MemberExpression baselineField)
             {
+                MethodInfo? cutComparisonMethod = null;
                 Expression? evenCutComparisonExpression = null;
                 Type numType = f.FieldType;
 
-                // Compare field when it's cut instead of the full one
                 if (precisionLevel == PrecisionLevel.Short)
                 {
-                    if (typeof(Utils).GetMethod(nameof(Utils.EqualEvenlyCut16Bits), [numType, numType, typeof(float), typeof(float)]) is MethodInfo cutComparisonMethod)
-                    {
-                        evenCutComparisonExpression = Expression.Call(
-                            cutComparisonMethod,
-                            Expression.Convert(currentField, numType),
-                            Expression.Convert(baselineField, numType),
-                            Expression.Constant(min),
-                            Expression.Constant(max)
-                        );
-                    }
+                    cutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualEvenlyCut16Bits), [numType, numType, typeof(float), typeof(float)]);
                 }
                 else if (precisionLevel == PrecisionLevel.Byte)
                 {
-                    if (typeof(Utils).GetMethod(nameof(Utils.EqualEventlyCut8Bits), [numType, numType, typeof(float), typeof(float)]) is MethodInfo cutComparisonMethod)
-                    {
-                        evenCutComparisonExpression = Expression.Call(
-                            cutComparisonMethod,
-                            Expression.Convert(currentField, numType),
-                            Expression.Convert(baselineField, numType),
-                            Expression.Constant(min),
-                            Expression.Constant(max)
-                        );
-                    }
+                    cutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualEvenlyCut8Bits), [numType, numType, typeof(float), typeof(float)]);
                 }
 
-                if (evenCutComparisonExpression is not null)
+                if (cutComparisonMethod is not null)
+                {
+                    evenCutComparisonExpression = Expression.Call(
+                        cutComparisonMethod,
+                        Expression.Convert(currentField, numType),
+                        Expression.Convert(baselineField, numType),
+                        Expression.Constant(min),
+                        Expression.Constant(max)
+                    );
+                }
+                else
+                {
+                    // Try comparing the list
+                    Type? enumerableType = null;
+                    if (f.FieldType.IsArray) 
+                        enumerableType = f.FieldType.GetElementType();
+                    else if (!typeof(IComparable).IsAssignableFrom(f.FieldType) && f.FieldType.IsEnumerable(out var enumerableInterface))
+                    {
+                        enumerableType = enumerableInterface.GetGenericArguments()[0];
+                    }
+
+                    if (enumerableType is not null)
+                    {
+                        if (precisionLevel == PrecisionLevel.Short)
+                        {
+                            cutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualEvenlyCut16Bits), [enumerableType, enumerableType, typeof(float), typeof(float)]);
+                        }
+                        else if (precisionLevel == PrecisionLevel.Byte)
+                        {
+                            cutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualEvenlyCut8Bits), [enumerableType, enumerableType, typeof(float), typeof(float)]);
+                        }
+                        if (cutComparisonMethod is not null)
+                        {
+                            // Convert Func<T,T,float,float,bool> into Func<T,T,bool>
+                            var parameters = cutComparisonMethod.GetParameters();
+                            ParameterExpression left = Expression.Parameter(enumerableType, parameters[0].Name);
+                            ParameterExpression right = Expression.Parameter(enumerableType, parameters[1].Name);
+                            Expression comparisonExpression = Expression.Call(
+                                cutComparisonMethod,
+                                left,
+                                right,
+                                Expression.Constant(min),
+                                Expression.Constant(max)
+                            );
+
+                            Type delegateType = typeof(Func<,,>).MakeGenericType([enumerableType, enumerableType, typeof(bool)]);
+                            var comparisonDelegate = Expression.Lambda(
+                                delegateType,
+                                comparisonExpression,
+                                left,
+                                right
+                            ).Compile();
+
+                            evenCutComparisonExpression = Expression.Call(
+                                typeof(Extensions).GetMethod(nameof(Extensions.SequenceEqualByMethod)).MakeGenericMethod(enumerableType),
+                                Expression.Convert(currentField, typeof(IEnumerable<>).MakeGenericType(enumerableType)),
+                                Expression.Convert(baselineField, typeof(IEnumerable<>).MakeGenericType(enumerableType)),
+                                Expression.Constant(comparisonDelegate)
+                            );
+                        }
+                    }
+                }
+                return evenCutComparisonExpression;
+            }
+            public override Expression ComparisonMethod(FieldInfo f, MemberExpression currentField, MemberExpression baselineField)
+            {
+                if (GetNumComparisonMethod(f, currentField, baselineField) is Expression evenCutComparisonExpression)
                 {
                     return Expression.Condition(
                         evenCutComparisonExpression,
@@ -392,7 +441,6 @@ namespace RainMeadow
                     fieldRef, Expression.Constant(min), Expression.Constant(max), Expression.Constant(precisionLevel));
             }
         }
-
 
         /// <summary>
         /// Optimizes sending <see cref="Vector2"/> data by compressing their angle and norm.
@@ -421,78 +469,141 @@ namespace RainMeadow
                 this.anglePrecision = anglePrecision;
                 this.normPrecision = normPrecision;
             }
-            public override Expression ComparisonMethod(FieldInfo f, MemberExpression currentField, MemberExpression baselineField)
+            private Expression? GetAngleComparisonMethod(FieldInfo f, MemberExpression currentField, MemberExpression baselineField)
             {
+                MethodInfo? angleCutComparisonMethod = null;
                 Expression? vectorComparisonExpression = null;
                 Type vectorType = f.FieldType;
 
-                // Compare field when it's cut instead of the full one
-
-                // For the angle :
                 if (anglePrecision == AnglePrecisionLevel.Int)
                 {
-                    if (typeof(Utils).GetMethod(nameof(Utils.EqualEvenlyCut32Bits), [vectorType, vectorType]) is MethodInfo cutComparisonMethod)
-                    {
-                        vectorComparisonExpression = Expression.Call(
-                            cutComparisonMethod,
-                            Expression.Convert(currentField, vectorType),
-                            Expression.Convert(baselineField, vectorType)
-                        );
-                    }
+                    angleCutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualEvenlyCut32Bits), [vectorType, vectorType]);
                 }
                 else if (anglePrecision == AnglePrecisionLevel.Short)
                 {
-                    if (typeof(Utils).GetMethod(nameof(Utils.EqualEvenlyCut16Bits), [vectorType, vectorType]) is MethodInfo cutComparisonMethod)
-                    {
-                        vectorComparisonExpression = Expression.Call(
-                            cutComparisonMethod,
-                            Expression.Convert(currentField, vectorType),
-                            Expression.Convert(baselineField, vectorType)
-                        );
-                    }
+                    angleCutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualEvenlyCut16Bits), [vectorType, vectorType]);
                 }
                 else if (anglePrecision == AnglePrecisionLevel.Byte)
                 {
-                    if (typeof(Utils).GetMethod(nameof(Utils.EqualEventlyCut8Bits), [vectorType, vectorType]) is MethodInfo cutComparisonMethod)
+                    angleCutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualEvenlyCut8Bits), [vectorType, vectorType]);
+                }
+
+                if (angleCutComparisonMethod is not null)
+                {
+                    vectorComparisonExpression = Expression.Call(
+                        angleCutComparisonMethod,
+                        Expression.Convert(currentField, vectorType),
+                        Expression.Convert(baselineField, vectorType)
+                    );
+                }
+                else
+                {
+                    // Try comparing the list
+                    Type? enumerableType = null;
+                    if (f.FieldType.IsArray) 
+                        enumerableType = f.FieldType.GetElementType();
+                    else if (!typeof(IComparable).IsAssignableFrom(f.FieldType) && f.FieldType.IsEnumerable(out var enumerableInterface))
+                    {
+                        enumerableType = enumerableInterface.GetGenericArguments()[0];
+                    }
+
+                    if (enumerableType is not null)
+                    {
+                        if (anglePrecision == AnglePrecisionLevel.Int)
+                        {
+                            angleCutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualEvenlyCut32Bits), [enumerableType, enumerableType]);
+                        }
+                        else if (anglePrecision == AnglePrecisionLevel.Short)
+                        {
+                            angleCutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualEvenlyCut16Bits), [enumerableType, enumerableType]);
+                        }
+                        else if (anglePrecision == AnglePrecisionLevel.Byte)
+                        {
+                            angleCutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualEvenlyCut8Bits), [enumerableType, enumerableType]);
+                        }
+                        if (angleCutComparisonMethod is not null)
+                        {
+                            Type delegateType = typeof(Func<,,>).MakeGenericType([enumerableType, enumerableType, typeof(bool)]);
+                            vectorComparisonExpression = Expression.Call(
+                                typeof(Extensions).GetMethod(nameof(Extensions.SequenceEqualByMethod)).MakeGenericMethod(enumerableType),
+                                Expression.Convert(currentField, typeof(IEnumerable<>).MakeGenericType(enumerableType)),
+                                Expression.Convert(baselineField, typeof(IEnumerable<>).MakeGenericType(enumerableType)),
+                                Expression.Constant(angleCutComparisonMethod.CreateDelegate(delegateType))
+                            );
+                        }
+                    }
+                }
+                return vectorComparisonExpression;
+            }
+            private Expression? GetNormComparisonMethod(FieldInfo f, MemberExpression currentField, MemberExpression baselineField)
+            {
+                MethodInfo? normCutComparisonMethod = null;
+                Expression? vectorComparisonExpression = null;
+                Type vectorType = f.FieldType;
+
+                if (normPrecision != NormPrecision.UnitVector)
+                {
+                    if (normPrecision == NormPrecisionLevel.Short)
+                    {
+                        normCutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualHalfNorm), [vectorType, vectorType]);
+                    }
+                    else if (normPrecision == NormPrecisionLevel.Byte)
+                    {
+                        normCutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualByteNorm), [vectorType, vectorType]);
+                    }
+
+                    if (normCutComparisonMethod is not null)
                     {
                         vectorComparisonExpression = Expression.Call(
-                            cutComparisonMethod,
+                            normCutComparisonMethod,
                             Expression.Convert(currentField, vectorType),
                             Expression.Convert(baselineField, vectorType)
                         );
                     }
-                }
-                
-
-                if (vectorComparisonExpression is not null)
-                {
-                    if (normPrecision == NormPrecisionLevel.Short)
+                    else
                     {
-                        if (typeof(Utils).GetMethod(nameof(Utils.EqualHalfNorm), [vectorType, vectorType]) is MethodInfo cutComparisonMethod)
+                        // Try comparing the list
+                        Type? enumerableType = null;
+                        if (f.FieldType.IsArray) 
+                            enumerableType = f.FieldType.GetElementType();
+                        else if (!typeof(IComparable).IsAssignableFrom(f.FieldType) && f.FieldType.IsEnumerable(out var enumerableInterface))
                         {
-                            vectorComparisonExpression = Expression.AndAlso(
-                                vectorComparisonExpression,
-                                Expression.Call(
-                                    cutComparisonMethod,
-                                    Expression.Convert(currentField, vectorType),
-                                    Expression.Convert(baselineField, vectorType)
-                                )
-                            );
+                            enumerableType = enumerableInterface.GetGenericArguments()[0];
+                        }
+
+                        if (enumerableType is not null)
+                        {
+                            if (normPrecision == NormPrecisionLevel.Short)
+                            {
+                                normCutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualHalfNorm), [enumerableType, enumerableType]);
+                            }
+                            else if (normPrecision == NormPrecisionLevel.Byte)
+                            {
+                                normCutComparisonMethod = typeof(Serializer).GetMethod(nameof(Serializer.EqualByteNorm), [enumerableType, enumerableType]);
+                            }
+                            if (normCutComparisonMethod is not null)
+                            {
+                                Type delegateType = typeof(Func<,,>).MakeGenericType([enumerableType, enumerableType, typeof(bool)]);
+                                vectorComparisonExpression = Expression.Call(
+                                    typeof(Extensions).GetMethod(nameof(Extensions.SequenceEqualByMethod)).MakeGenericMethod(enumerableType),
+                                    Expression.Convert(currentField, typeof(IEnumerable<>).MakeGenericType(enumerableType)),
+                                    Expression.Convert(baselineField, typeof(IEnumerable<>).MakeGenericType(enumerableType)),
+                                    Expression.Constant(normCutComparisonMethod.CreateDelegate(delegateType))
+                                );
+                            }
                         }
                     }
-                    else if (normPrecision == NormPrecisionLevel.Byte)
+                }
+                return vectorComparisonExpression;
+            }
+            public override Expression ComparisonMethod(FieldInfo f, MemberExpression currentField, MemberExpression baselineField)
+            {
+                if (GetAngleComparisonMethod(f, currentField, baselineField) is Expression vectorComparisonExpression)
+                {
+                    if (normPrecision != NormPrecision.UnitVector 
+                        && GetNormComparisonMethod(f, currentField, baselineField) is Expression normComparisonExpression)
                     {
-                        if (typeof(Utils).GetMethod(nameof(Utils.EqualByteNorm), [vectorType, vectorType]) is MethodInfo cutComparisonMethod)
-                        {
-                            vectorComparisonExpression = Expression.AndAlso(
-                                vectorComparisonExpression,
-                                Expression.Call(
-                                    cutComparisonMethod,
-                                    Expression.Convert(currentField, vectorType),
-                                    Expression.Convert(baselineField, vectorType)
-                                )
-                            );
-                        }
+                        vectorComparisonExpression = Expression.AndAlso(vectorComparisonExpression, normComparisonExpression);
                     }
 
                     return Expression.Condition(
