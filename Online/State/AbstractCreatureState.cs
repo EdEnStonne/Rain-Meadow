@@ -9,7 +9,7 @@ namespace RainMeadow
         public CreatureStateState creatureStateState;
         [OnlineField(group = "destination")]
         public WorldCoordinate destination;
-        [OnlineFieldHalf(group = "hypothermia")]
+        [OnlineFieldBoundedFloat(0, 3, group = "hypothermia")]
         public float Hypothermia;
 
         public AbstractCreatureState() : base() { }
