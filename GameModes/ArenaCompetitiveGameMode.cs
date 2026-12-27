@@ -55,6 +55,8 @@ namespace RainMeadow
         public bool enableBees = RainMeadow.rainMeadowOptions.EnableBees.Value;
         public bool enableCorpseGrab = RainMeadow.rainMeadowOptions.EnableCorpseGrab.Value;
         public bool enableOverseer = RainMeadow.rainMeadowOptions.EnableOverseer.Value;
+        public bool gourmLethalRoll = RainMeadow.rainMeadowOptions.GourmandLethalRoll.Value;
+        public bool gourmLethalImpact = RainMeadow.rainMeadowOptions.GourmandLethalImpact.Value;
 
         public bool piggyBack = RainMeadow.rainMeadowOptions.EnablePiggyBack.Value;
         public bool amoebaControl = RainMeadow.rainMeadowOptions.AmoebaControl.Value;
@@ -158,6 +160,7 @@ namespace RainMeadow
         public float artiStunDistanceMult = RainMeadow.rainMeadowOptions.ArtificerStunDistanceMult.Value;
         public int watcherCamoTimer = RainMeadow.rainMeadowOptions.ArenaWatcherCamoTimer.Value;
         public int nightcatPoisonDuration = RainMeadow.rainMeadowOptions.ArenaNightcatPoisonDuration.Value;
+        public int nightcatPoisonRadius = RainMeadow.rainMeadowOptions.ArenaNightcatPoisonRadius.Value;
         public int nightcatBombCooldown = RainMeadow.rainMeadowOptions.ArenaNightcatBombCooldown.Value;
         public bool nightcatChangesEnabled = RainMeadow.rainMeadowOptions.ArenaNightcatChanges.Value;
         public int watcherRippleLevel = RainMeadow.rainMeadowOptions.ArenaWatcherRippleLevel.Value;
