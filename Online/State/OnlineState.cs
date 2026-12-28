@@ -906,31 +906,35 @@ namespace RainMeadow
                         {
                             if (deltaGroups[deltaGroups.Keys.ToList()[i]].Count == 0) continue;
                             // valueFlags[i] = self.f != baseline.f || self.f2 != baseline.f2 || ...
-                            expressions.Add(Expression.Assign(Expression.ArrayAccess(Expression.Field(output, valueFlagsAcessor), Expression.Constant(i)),
+                            expressions.Add(Expression.Assign(
+                                Expression.ArrayAccess(Expression.Field(output, valueFlagsAcessor), Expression.Constant(i)),
                                 OrAny(deltaGroups[deltaGroups.Keys.ToList()[i]].Select(
-                                        f => Expression.Not(
-                                            (f.FieldType.GetInterfaces().Any(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IPrimaryDelta<>))) ?
-                                                // (this.f && b.f) ? delta.f.isempty : (this.f == b.f)
-                                                Expression.Condition(Expression.AndAlso(
-                                                    Expression.NotEqual(Expression.Field(selfConverted, f), Expression.Constant(null, f.FieldType)),
-                                                    Expression.NotEqual(Expression.Field(baselineConverted, f), Expression.Constant(null, f.FieldType))
-                                                    ),
-                                                    Expression.Call(Expression.Field(output, f), f.FieldType.GetProperty("IsEmptyDelta").GetMethod),
-                                                    Expression.Equal(Expression.Field(selfConverted, f), Expression.Field(baselineConverted, f))
-                                                )
-                                            : (f.FieldType.GetInterfaces().Any(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IDelta<>))) ?
-                                                Expression.Equal(Expression.Field(output, f), Expression.Constant(null, f.FieldType))
-                                            : f.GetCustomAttribute<OnlineFieldAttribute>().ComparisonMethod(f, Expression.Field(selfConverted, f), Expression.Field(baselineConverted, f))
+                                    f => Expression.Not(
+                                        f.FieldType.GetInterfaces().Any(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IPrimaryDelta<>))
+                                            // (this.f && b.f) ? delta.f.isempty : (this.f == b.f)
+                                            ? Expression.Condition(Expression.AndAlso(
+                                                Expression.NotEqual(Expression.Field(selfConverted, f), Expression.Constant(null, f.FieldType)),
+                                                Expression.NotEqual(Expression.Field(baselineConverted, f), Expression.Constant(null, f.FieldType))
+                                                ),
+                                                Expression.Call(Expression.Field(output, f), f.FieldType.GetProperty("IsEmptyDelta").GetMethod),
+                                                Expression.Equal(Expression.Field(selfConverted, f), Expression.Field(baselineConverted, f))
                                             )
-                                    ).Where(e => e != null).ToArray())
-                                ));
+                                            : f.FieldType.GetInterfaces().Any(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IDelta<>))
+                                                ? Expression.Equal(Expression.Field(output, f), Expression.Constant(null, f.FieldType))
+                                                : f.GetCustomAttribute<OnlineFieldAttribute>().ComparisonMethod(f, Expression.Field(selfConverted, f), Expression.Field(baselineConverted, f))
+                                    )
+                                ).Where(e => e != null).ToArray())
+                            ));
 #if TRACING
                             expressions.Add(Expression.Block(
                                 deltaGroups[deltaGroups.Keys.ToList()[i]].Select(
-                                        f => Expression.Invoke(Expression.Constant((string n, bool v) =>
+                                    f => Expression.Invoke(
+                                        Expression.Constant((string n, bool v, object? self, object? baseline) =>
                                         {
-                                            RainMeadow.Trace(n + " has changed?: " + v);
-                                        }), Expression.Constant(f.Name), Expression.Not(
+                                            RainMeadow.Trace(n + " has changed?: " + v + (v ? $" (was {baseline}, now {self})" : ""));
+                                        }), 
+                                        Expression.Constant(f.Name), 
+                                        Expression.Not(
                                             (f.FieldType.GetInterfaces().Any(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IPrimaryDelta<>))) ?
                                                 // (this.f && b.f) ? delta.f.isempty : (this.f == b.f)
                                                 Expression.Condition(Expression.AndAlso(
@@ -943,9 +947,12 @@ namespace RainMeadow
                                             : (f.FieldType.GetInterfaces().Any(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IDelta<>))) ?
                                                 Expression.Equal(Expression.Field(output, f), Expression.Constant(null, f.FieldType))
                                             : f.GetCustomAttribute<OnlineFieldAttribute>().ComparisonMethod(f, Expression.Field(selfConverted, f), Expression.Field(baselineConverted, f))
-                                            )
+                                        ),
+                                       Expression.Convert(Expression.Field(selfConverted, f), typeof(object)),
+                                       Expression.Convert(Expression.Field(baselineConverted, f), typeof(object))
                                     )
-                                )));
+                                )
+                            ));
                             var deltagroupname = deltaGroups.Keys.ToList()[i];
                             expressions.Add(Expression.Invoke(Expression.Constant((bool v) =>
                             {
